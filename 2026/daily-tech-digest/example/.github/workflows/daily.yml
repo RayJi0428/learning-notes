@@ -1,0 +1,36 @@
+name: Daily Tech Digest
+
+on:
+  schedule:
+    # UTC 23:37 = 台灣早上 07:37。刻意避開整點：GitHub 在整點（尤其 UTC 00:00）排程量最大，
+    # 會延遲甚至整個跳過；提早 20 多分鐘也是預留延遲，讓訊息大約 8 點前後到
+    - cron: "37 23 * * *"
+  workflow_dispatch: # 可在 Actions 頁面手動觸發測試
+
+permissions:
+  contents: write # 要把 sent.json 寫回 repo 做去重
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: node digest.mjs
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Save sent history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add sent.json
+          git diff --cached --quiet || git commit -m "chore: update sent history"
+          # 執行期間 remote 可能多了新 commit（執行中有人 push、或按 Re-run 用舊 commit 重跑），
+          # 直接 push 會被拒。先 rebase 到最新；sent.json 若衝突就用這次的版本（-X theirs 在 rebase 中指「正在重放的 commit」）
+          git pull --rebase -X theirs origin main
+          git push

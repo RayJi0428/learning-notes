@@ -1,0 +1,12 @@
+# GitHub Pages（Jekyll）設定：Settings → Pages → Deploy from a branch → main / (root)
+# .md 會轉成網頁（README.md 是首頁、資料夾的 README.md 是該資料夾的首頁），.html 原樣發佈。
+# 底線或點開頭的資料夾（_templates/、.github/）不會出現在網站上。
+
+title: Learning Notes
+description: 個人學習筆記
+lang: zh-Hant
+theme: jekyll-theme-primer
+
+markdown: kramdown
+kramdown:
+  input: GFM

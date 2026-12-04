@@ -2,10 +2,13 @@
 
 個人學習筆記。每個主題一個資料夾，內容以 `notes.md` 為主，需要圖解或互動演示時才另外加 `interactive.html`。
 
+**網頁版（互動頁可以直接操作）：https://rayji0428.github.io/learning-notes/**
+
 ## 索引
 
 | 日期 | 主題 | 標籤 | 互動頁 |
 |---|---|---|---|
+| 2026-12-04 | [每日科技摘要 Bot（RSS + Claude + Telegram + GitHub Actions）](2026/daily-tech-digest/notes.md) | rss, claude-api, telegram-bot, github-actions | [interactive](2026/daily-tech-digest/interactive.html) |
 | 2026-12-04 | [Chrome 插件製作流程（MV3，以 Page Size Meter 範例說明）](2026/chrome-extension-mv3/notes.md) | chrome-extension, devtools, cdp | [interactive](2026/chrome-extension-mv3/interactive.html) |
 
 新增主題時，在表格**最上面**加一列（新的在上）。
@@ -42,3 +45,4 @@ learning-notes/
 6. **範例程式放 `example/`**，要能獨立執行，附一份 `README.md` 說明怎麼跑。
 7. **這個 repo 是公開的**：不放公司或客戶的原始碼、網域、內部 API 名稱、帳號資訊。工作上學到的東西，改寫成通用範例再放進來。
 8. 內容日後有修正，在 notes.md 頂端的「更新」欄位補上日期。
+9. **網站用 GitHub Pages（Jekyll）發佈**：`.md` 裡「兩個左大括號」或「左大括號加百分號」開頭的寫法會被當成模板語法處理掉（例如 GitHub Actions 的 secrets 寫法）。這種程式碼要在前後各加一行用 HTML 註解包住的 raw／endraw 標籤，網站就會照原樣顯示，GitHub 上也看不到這兩行。寫法直接照抄 `2026/daily-tech-digest/notes.md` 的 GitHub Actions 那段。（這條規則本身不能寫出那些符號，否則會讓網站建置失敗。）

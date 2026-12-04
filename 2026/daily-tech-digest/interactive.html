@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>每日科技摘要管線模擬</title>
+<style>
+  :root {
+    --bg: #ffffff; --text: #1f2328; --muted: #656d76; --line: #d0d7de; --card: #f6f8fa;
+    --accent: #1f6feb; --ok: #1a7f37; --drop: #8c959f; --warn: #bc4c00; --pick: #8250df;
+    --tg-bg: #e7f0f8; --tg-bubble: #ffffff; --code-bg: #eef1f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1c1f; --text: #e3e3e3; --muted: #9aa0a6; --line: #3c4043; --card: #26272b;
+      --accent: #7cacf8; --ok: #81c995; --drop: #6e7681; --warn: #f9ab00; --pick: #d7aefb;
+      --tg-bg: #17212b; --tg-bubble: #222e3a; --code-bg: #2d2e31;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 "Segoe UI", "Microsoft JhengHei", sans-serif; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 20px 40px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 28px 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 14px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 12px; }
+  .group { display: flex; gap: 6px; align-items: center; }
+  .group > span { color: var(--muted); margin-right: 2px; }
+  button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .stat small { color: var(--muted); }
+  .stat.warn b { color: var(--warn); }
+  .callout { border-left: 3px solid var(--accent); background: var(--card); padding: 8px 12px; border-radius: 0 6px 6px 0; margin: 0 0 12px; }
+  .callout.warn { border-left-color: var(--warn); }
+  .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 16px; align-items: start; }
+  @media (max-width: 880px) { .layout { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13px; }
+  th, td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.dropped td { color: var(--drop); }
+  tr.dropped td.title { text-decoration: line-through; }
+  .tag { display: inline-block; padding: 0 7px; border-radius: 10px; font-size: 12px; border: 1px solid currentColor; white-space: nowrap; }
+  .tag.old { color: var(--drop); }
+  .tag.dup { color: var(--drop); }
+  .tag.cand { color: var(--ok); }
+  .tag.pick { color: var(--pick); font-weight: 600; }
+  .tag.again { color: var(--warn); }
+  .tg { background: var(--tg-bg); border-radius: 10px; padding: 12px; }
+  .bubble { background: var(--tg-bubble); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+  .bubble a { color: var(--accent); text-decoration: none; }
+  .bubble i { color: var(--muted); }
+  .bubble .sec { margin-top: 10px; }
+  .sent { margin-top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; }
+  .sent code, .cron code { font-family: Consolas, "Cascadia Mono", monospace; }
+  .cron { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+  .cron input { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .cron .out { font: 16px Consolas, "Cascadia Mono", monospace; background: var(--code-bg); padding: 6px 10px; border-radius: 6px; display: inline-block; margin: 8px 0 4px; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>每日科技摘要管線模擬</h1>
+  <p class="sub">抓取 → 36 小時過濾 → sent.json 去重 → Claude 挑選 → Telegram。切換天數和 sent.json 的記錄方式，看候選怎麼變化。（資料為示意，每天挑 4 則）</p>
+
+  <div class="bar">
+    <div class="group" role="group" aria-label="第幾天">
+      <span>執行日</span>
+      <button data-day="1" aria-pressed="true">第 1 天</button>
+      <button data-day="2" aria-pressed="false">第 2 天</button>
+      <button data-day="3" aria-pressed="false">第 3 天</button>
+    </div>
+    <div class="group" role="group" aria-label="sent.json 記錄方式">
+      <span>sent.json 記錄</span>
+      <button data-mode="all" aria-pressed="true">所有候選（正確）</button>
+      <button data-mode="picked" aria-pressed="false">只記挑中的</button>
+    </div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+  <div id="callout"></div>
+
+  <div class="layout">
+    <table>
+      <thead><tr><th>文章</th><th>來源</th><th class="num">發布距今</th><th>結果</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div>
+      <div class="tg"><div class="bubble" id="bubble"></div></div>
+      <div class="sent" id="sent"></div>
+    </div>
+  </div>
+
+  <h2>cron 換算：台灣時間 → GitHub Actions（UTC）</h2>
+  <div class="cron">
+    <label>台灣時間 <input type="time" id="tw" value="07:37"></label>
+    <label style="margin-left:12px"><input type="checkbox" id="weekday"> 只在週一到週五</label>
+    <div><span class="out" id="cronOut"></span></div>
+    <div class="muted" id="cronNote"></div>
+  </div>
+</div>
+
+<script>
+const PICK_COUNT = 4;
+const MAX_AGE_HOURS = 36;
+
+// 示意資料：day = 第幾天執行前發布，before = 距離那天執行前幾小時發布，score = Claude 會給的重要度（示意）
+const ITEMS = [
+  { day: 1, before: 3,  cat: 'AI',     src: 'Simon Willison',    title: 'Running a 27B model locally for interpretability', zh: '27B 模型在筆電上做可解釋性分析', sum: '用量化後的權重在本機分析神經元，不需要 GPU 叢集。', score: 9 },
+  { day: 1, before: 8,  cat: 'AI',     src: 'Hugging Face Blog', title: 'Smaller embeddings, same recall',                  zh: '更小的 embedding、同樣的召回率',   sum: '向量維度砍半，檢索品質幾乎不變，儲存成本降 50%。', score: 6 },
+  { day: 1, before: 20, cat: '綜合',   src: 'Hacker News',       title: 'Show HN: A spreadsheet in 200 lines of JS',         zh: '200 行 JS 寫出試算表',             sum: '用 Proxy 追蹤儲存格相依，示範反應式計算的核心。', score: 5 },
+  { day: 1, before: 30, cat: '前端',   src: 'web.dev',           title: 'CSS anchor positioning is Baseline',               zh: 'CSS anchor positioning 全瀏覽器支援', sum: 'tooltip、下拉選單不再需要 JS 計算位置。', score: 8 },
+  { day: 1, before: 50, cat: '遊戲開發', src: 'Game Developer',  title: 'Postmortem: shipping on six platforms',            zh: '六個平台同步上架的事後檢討',       sum: '', score: 7 },
+  { day: 1, before: 5,  cat: '綜合',   src: 'Lobsters',          title: 'Company X announces new logo',                      zh: '', sum: '', score: 1 },
+  { day: 1, before: 7,  cat: 'AI',     src: 'Google AI Blog',    title: '5 ways to use AI for your holiday shopping',        zh: '', sum: '', score: 2 },
+  { day: 1, before: 11, cat: '綜合',   src: 'Hacker News',       title: 'Ask HN: Is it just me or is hiring slow?',          zh: '', sum: '', score: 2 },
+  { day: 2, before: 2,  cat: 'Cocos',  src: 'cocos-engine Releases', title: 'v3.9.2 released',                              zh: 'Cocos Creator 3.9.2 發布',          sum: '修正 WebGL 合批失效與 iOS 音效延遲。', score: 9 },
+  { day: 2, before: 6,  cat: 'AI',     src: 'OpenAI News',       title: 'New reasoning model API pricing',                  zh: '推理模型 API 調降價格',            sum: '輸入價格降 40%，對批次摘要類工作影響最大。', score: 7 },
+  { day: 2, before: 14, cat: '前端',   src: 'Smashing Magazine', title: 'Rethinking <dialog> & focus management',            zh: '重新思考 <dialog> 與焦點管理',     sum: '原生 dialog 搭配 inert 屬性，取代自製 modal。', score: 6 },
+  { day: 2, before: 18, cat: '綜合',   src: 'iThome',            title: '某雲端服務大規模中斷',                             zh: '雲端服務大規模中斷 6 小時',         sum: '設定錯誤擴散到多個區域，部署流程缺少分批。', score: 5 },
+  { day: 3, before: 4,  cat: '遊戲開發', src: 'Godot Engine',    title: 'Godot 4.6 beta: new physics backend',               zh: 'Godot 4.6 beta 換新物理引擎',      sum: '預設改用 Jolt，大量剛體場景效能提升約 3 倍。', score: 8 },
+  { day: 3, before: 9,  cat: 'AI',     src: 'Hugging Face Daily Papers', title: 'Agents that write their own tests',         zh: '會自己寫測試的 coding agent',       sum: '先產生測試再改程式，修 bug 成功率提升 20%。', score: 7 },
+  { day: 3, before: 16, cat: '綜合',   src: 'Hacker News',       title: 'Why we moved off microservices',                   zh: '我們為什麼離開微服務',             sum: '12 人團隊維運 40 個服務，合併後部署時間減半。', score: 4 },
+];
+const CATEGORIES = ['AI', '前端', '遊戲開發', 'Cocos', '綜合'];
+
+let day = 1;
+let mode = 'all';
+
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const ageOf = (item, runDay) => (runDay - item.day) * 24 + item.before;
+
+// 從第 1 天模擬到指定天，回傳每天的結果
+function simulate(untilDay) {
+  const sent = new Set();
+  const seenAsCandidate = new Set();
+  let result = null;
+  for (let d = 1; d <= untilDay; d++) {
+    const fetched = ITEMS.filter((it) => it.day <= d); // RSS 會保留近期文章，已發布的都抓得到
+    const rows = fetched.map((it) => {
+      const age = ageOf(it, d);
+      if (age > MAX_AGE_HOURS) return { it, age, status: 'old' };
+      if (sent.has(it.title)) return { it, age, status: 'dup' };
+      return { it, age, status: 'cand', again: seenAsCandidate.has(it.title) };
+    });
+    const candidates = rows.filter((r) => r.status === 'cand');
+    const picks = [...candidates].sort((a, b) => b.it.score - a.it.score).slice(0, PICK_COUNT).filter((r) => r.it.score >= 4);
+    for (const r of picks) r.status = 'pick';
+    for (const r of candidates) seenAsCandidate.add(r.it.title);
+    const toRecord = mode === 'all' ? candidates : picks;
+    for (const r of toRecord) sent.add(r.it.title);
+    result = { rows, candidates, picks, sentSize: sent.size, recorded: toRecord.length };
+  }
+  return result;
+}
+
+function render() {
+  const r = simulate(day);
+  const again = r.candidates.filter((c) => c.again).length;
+  const old = r.rows.filter((x) => x.status === 'old').length;
+  const dup = r.rows.filter((x) => x.status === 'dup').length;
+
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><b>${r.rows.length}</b><small>抓到的文章</small></div>
+    <div class="stat"><b>${old}</b><small>超過 36 小時，丟掉</small></div>
+    <div class="stat"><b>${dup}</b><small>sent.json 擋掉</small></div>
+    <div class="stat"><b>${r.candidates.length}</b><small>送給 Claude 的候選</small></div>
+    <div class="stat ${again ? 'warn' : ''}"><b>${again}</b><small>昨天評估過、又送一次</small></div>
+    <div class="stat"><b>${r.picks.length}</b><small>Claude 挑中、推送</small></div>`;
+
+  let note = '';
+  if (day === 1) {
+    note = '<div class="callout">第 1 天 sent.json 是空的，只有時間窗在過濾。切到第 2 天看看去重怎麼運作。</div>';
+  } else if (mode === 'all') {
+    note = '<div class="callout">昨天的候選全部記進 sent.json，重疊的 12 小時被擋掉，送給 Claude 的都是新文章。</div>';
+  } else {
+    note = `<div class="callout warn">只記挑中的：昨天落選的文章還在 36 小時窗內，又被送給 Claude 評估（${again} 則），白花 token，也可能某天被撿回來推出去。</div>`;
+  }
+  document.getElementById('callout').innerHTML = note;
+
+  const label = { old: '<span class="tag old">超過 36h</span>', dup: '<span class="tag dup">已處理過</span>', cand: '<span class="tag cand">候選・落選</span>', pick: '<span class="tag pick">挑中</span>' };
+  const order = { pick: 0, cand: 1, dup: 2, old: 3 };
+  document.getElementById('rows').innerHTML = [...r.rows]
+    .sort((a, b) => order[a.status] - order[b.status] || a.age - b.age)
+    .map((x) => `<tr class="${x.status === 'old' || x.status === 'dup' ? 'dropped' : ''}">
+      <td class="title">${esc(x.it.title)}</td>
+      <td>${esc(x.it.src)}</td>
+      <td class="num">${x.age}h</td>
+      <td>${label[x.status]}${x.again ? ' <span class="tag again">重複評估</span>' : ''}</td>
+    </tr>`).join('');
+
+  // Telegram 預覽：依分類分段，所有文字都先 escapeHtml
+  const sections = CATEGORIES.map((cat) => {
+    const inCat = r.picks.filter((p) => p.it.cat === cat);
+    if (!inCat.length) return '';
+    return `<div class="sec"><b>【${cat}】</b>${inCat.map((p) => `<div style="margin-top:6px">• <a href="#">${esc(p.it.zh)}</a><br>${esc(p.it.sum)}<br><i>— ${esc(p.it.src)}</i></div>`).join('')}</div>`;
+  }).join('');
+  document.getElementById('bubble').innerHTML = `📰 <b>每日科技摘要（第 ${day} 天）</b>${sections || '<div class="sec">今天沒有新的科技消息</div>'}`;
+
+  document.getElementById('sent').innerHTML =
+    `<code>sent.json</code>：這次新增 <b>${r.recorded}</b> 筆，共 <b>${r.sentSize}</b> 筆網址。` +
+    `<div class="muted">${mode === 'all' ? '記錄整批候選（挑中＋落選）。' : '只記錄挑中的，落選的下次還會回來。'} 實際程式用 <code>.slice(-3000)</code> 限制長度。</div>`;
+}
+
+function pressed(selector, el) {
+  document.querySelectorAll(selector).forEach((b) => b.setAttribute('aria-pressed', String(b === el)));
+}
+document.querySelectorAll('[data-day]').forEach((b) => b.addEventListener('click', () => { day = Number(b.dataset.day); pressed('[data-day]', b); render(); }));
+document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.mode; pressed('[data-mode]', b); render(); }));
+
+// cron 換算：台灣 UTC+8，減 8 小時；跨到前一天時星期也要往前一天
+function renderCron() {
+  const [h, m] = (document.getElementById('tw').value || '00:00').split(':').map(Number);
+  let utcH = h - 8;
+  const prevDay = utcH < 0;
+  if (prevDay) utcH += 24;
+  const weekday = document.getElementById('weekday').checked;
+  const dow = weekday ? (prevDay ? '0-4' : '1-5') : '*';
+  document.getElementById('cronOut').textContent = `- cron: "${m} ${utcH} * * ${dow}"`;
+  let note = `UTC ${String(utcH).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  note += prevDay ? '，是台灣時間的前一天，' + (weekday ? '所以星期往前一天：週日～週四（0-4）。' : '日期欄位都是 *，不受影響。') : '，同一天。';
+  if (m === 0) note += ' 建議避開整點（例如改成第 37 分），整點排程最容易延遲或被跳過。';
+  document.getElementById('cronNote').textContent = note;
+}
+document.getElementById('tw').addEventListener('input', renderCron);
+document.getElementById('weekday').addEventListener('change', renderCron);
+
+render();
+renderCron();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "daily-tech-digest",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node digest.mjs",
+    "dry-run": "node digest.mjs --dry-run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "rss-parser": "^3.13.0"
+  }
+}
