@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <style>
+    /* 顏色跟著 DevTools 主題：panel.js 依 themeName 在 html 加上 theme-dark */
+    :root { --bg: #fff; --text: #1f2328; --muted: #656d76; --line: #d0d7de; --card: #f6f8fa; --primary: #1f6feb; --on-primary: #fff; --error: #cf222e; color-scheme: light; }
+    :root.theme-dark { --bg: #202124; --text: #e3e3e3; --muted: #9aa0a6; --line: #3c4043; --card: #292a2d; --primary: #7cacf8; --on-primary: #062e6f; --error: #f28b82; color-scheme: dark; }
+    html, body { background: var(--bg); }
+    body { margin: 0; padding: 12px 14px; color: var(--text); font: 13px/1.5 "Segoe UI", "Microsoft JhengHei", sans-serif; }
+    header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    h1 { font-size: 15px; margin: 0; }
+    button { padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+    button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+    button:disabled { opacity: .5; cursor: default; }
+    #status { color: var(--muted); font-weight: 600; }
+    #status.error { color: var(--error); }
+    table { border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-width: 420px; }
+    th, td { padding: 6px 12px; text-align: left; border-bottom: 1px solid var(--line); }
+    tr:last-child td { border-bottom: 0; }
+    th { color: var(--muted); font-weight: 600; }
+    td.num { font-variant-numeric: tabular-nums; text-align: right; }
+    .hint { color: var(--muted); margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Page Size Meter</h1>
+    <!-- MV3 不能寫 onclick="..."，事件都在 panel.js 用 addEventListener 綁定 -->
+    <button id="start" class="primary">開始量測</button>
+    <button id="stop" disabled>停止</button>
+    <span id="status"></span>
+  </header>
+
+  <table>
+    <thead>
+      <tr><th>時間點</th><th>傳輸量</th><th>請求數</th><th>時間</th></tr>
+    </thead>
+    <tbody>
+      <tr id="current"><td>目前</td><td class="num">-</td><td class="num">-</td><td class="num">-</td></tr>
+      <tr id="loaded"><td>① 載入完成</td><td class="num">-</td><td class="num">-</td><td class="num">-</td></tr>
+      <tr id="final"><td>② 全部載完</td><td class="num">-</td><td class="num">-</td><td class="num">-</td></tr>
+    </tbody>
+  </table>
+
+  <p class="hint">按「開始量測」會停用快取並重新整理頁面。網頁可以呼叫 <code>window.markLoaded()</code> 自訂「載入完成」的時間點。</p>
+
+  <script src="panel.js"></script>
+</body>
+</html>

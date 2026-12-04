@@ -1,0 +1,44 @@
+# learning-notes
+
+個人學習筆記。每個主題一個資料夾，內容以 `notes.md` 為主，需要圖解或互動演示時才另外加 `interactive.html`。
+
+## 索引
+
+| 日期 | 主題 | 標籤 | 互動頁 |
+|---|---|---|---|
+| 2026-12-04 | [Chrome 插件製作流程（MV3，以 Page Size Meter 範例說明）](2026/chrome-extension-mv3/notes.md) | chrome-extension, devtools, cdp | [interactive](2026/chrome-extension-mv3/interactive.html) |
+
+新增主題時，在表格**最上面**加一列（新的在上）。
+
+## 目錄結構
+
+```
+learning-notes/
+├── README.md                  # 索引、命名與整理規範（本檔）
+├── 2026/                      # 依年份分類
+│   └── topic-name/
+│       ├── notes.md           # 核心整理與重點筆記（必有）
+│       ├── interactive.html   # 視覺化或互動說明頁（選用）
+│       ├── example/           # 可執行的範例程式（選用）
+│       └── assets/            # 該主題用到的圖片或附檔（選用）
+└── _templates/
+    └── note-template.md       # 產出筆記時的固定骨架
+```
+
+## 命名規範
+
+- **年份資料夾**：用主題建立當年的西元年，例如 `2026/`。
+- **主題資料夾**：英文小寫、單字用 `-` 連接，例如 `chrome-extension-mv3`。名稱要能看出主題，不加日期（日期寫在 notes.md 裡）。
+- **檔名固定**：`notes.md`、`interactive.html`、`example/`、`assets/`，不另外取名。
+- **assets 內的檔案**：英文小寫加 `-`，例如 `message-flow.png`。
+
+## 整理規範
+
+1. **每份 notes.md 都照 `_templates/note-template.md` 的骨架寫**，至少要有：主題、日期、核心結論、參考方向。
+2. **核心結論放最前面**：3～5 點，看完這段就知道重點，細節放後面。
+3. **只有需要圖解或互動演示時才做 `interactive.html`**，例如流程、架構、會隨操作變化的概念。純文字講得清楚的就不做，避免 repo 膨脹。
+4. **interactive.html 要單檔可開**：CSS／JS 寫在同一個檔案，不引用外部 CDN，直接用瀏覽器打開就能看。
+5. **圖片放 `assets/`**，筆記用相對路徑引用；大檔（影片、大型 PDF）只放連結，不進 repo。
+6. **範例程式放 `example/`**，要能獨立執行，附一份 `README.md` 說明怎麼跑。
+7. **這個 repo 是公開的**：不放公司或客戶的原始碼、網域、內部 API 名稱、帳號資訊。工作上學到的東西，改寫成通用範例再放進來。
+8. 內容日後有修正，在 notes.md 頂端的「更新」欄位補上日期。

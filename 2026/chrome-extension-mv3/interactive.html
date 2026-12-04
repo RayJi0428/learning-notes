@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chrome 插件訊息流程（Page Size Meter）</title>
+<style>
+  :root {
+    --bg: #ffffff; --text: #1f2328; --muted: #656d76; --line: #d0d7de; --card: #f6f8fa;
+    --accent: #1f6feb; --dim: #c4ccd5; --code-bg: #eef1f4; --warn: #bc4c00;
+    --l1: #1a73e8; --l2: #188038; --l3: #8430ce; --l4: #e8710a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1c1f; --text: #e3e3e3; --muted: #9aa0a6; --line: #3c4043; --card: #26272b;
+      --accent: #7cacf8; --dim: #4a4e54; --code-bg: #2d2e31; --warn: #f9ab00;
+      --l1: #8ab4f8; --l2: #81c995; --l3: #d7aefb; --l4: #fcad70;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 "Segoe UI", "Microsoft JhengHei", sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 20px 40px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  button:disabled { opacity: .45; cursor: default; }
+  .count { color: var(--muted); margin-left: 4px; }
+  .mode { margin-left: auto; display: flex; gap: 6px; }
+  .mode button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+  .diagram { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; overflow-x: auto; }
+  svg { display: block; width: 100%; min-width: 560px; height: auto; }
+  .info { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .info h2 { font-size: 16px; margin: 0 0 8px; }
+  .info p { margin: 0 0 10px; }
+  .info .key { border-left: 3px solid var(--accent); padding: 4px 10px; margin: 10px 0; color: var(--text); background: var(--code-bg); border-radius: 0 6px 6px 0; }
+  .info .warn { border-left-color: var(--warn); }
+  pre { background: var(--code-bg); border-radius: 6px; padding: 10px 12px; overflow-x: auto; margin: 8px 0 0; font: 12.5px/1.5 Consolas, "Cascadia Mono", monospace; white-space: pre; }
+  .file { font: 12px Consolas, monospace; color: var(--muted); margin-top: 10px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; color: var(--muted); font-size: 13px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 14px; }
+  .msg-label { font: 12px "Segoe UI", "Microsoft JhengHei", sans-serif; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Chrome 插件訊息流程</h1>
+  <p class="sub">以 Page Size Meter（example/）為例：F12 分頁、背景程式、chrome.debugger（CDP）、網頁四個獨立環境怎麼互相傳訊息。</p>
+
+  <div class="bar">
+    <button id="prev">← 上一步</button>
+    <button id="next" class="primary">下一步 →</button>
+    <button id="reset">重來</button>
+    <span class="count" id="count"></span>
+    <div class="mode" role="group" aria-label="情境">
+      <button data-mode="normal" aria-pressed="true">正常量測</button>
+      <button data-mode="recycle" aria-pressed="false">背景程式被回收</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="diagram"><svg id="svg" role="img" aria-label="訊息循序圖"></svg></div>
+    <div class="info" id="info"></div>
+  </div>
+
+  <div class="legend">
+    <span style="--c: var(--l1)">DevTools 分頁（panel.js）</span>
+    <span style="--c: var(--l2)">背景程式（background.js）</span>
+    <span style="--c: var(--l3)">chrome.debugger / CDP</span>
+    <span style="--c: var(--l4)">網頁（被量測的頁面）</span>
+  </div>
+  <p class="hint">鍵盤 ← → 也可以切換步驟。每一欄都是獨立環境，變數不共用，只能靠箭頭（訊息）溝通。</p>
+</div>
+
+<script>
+const LANES = [
+  { name: 'DevTools 分頁', sub: 'panel.js', color: 'var(--l1)' },
+  { name: '背景程式', sub: 'background.js', color: 'var(--l2)' },
+  { name: 'chrome.debugger', sub: 'CDP', color: 'var(--l3)' },
+  { name: '網頁', sub: '被量測的頁面', color: 'var(--l4)' },
+];
+
+// 每一步：標題、說明、重點、程式碼、檔案，以及這一步畫出的訊息（from/to 是 LANES 索引，相同代表自己處理）
+const SCENARIOS = {
+  normal: [
+    {
+      title: '① 打開 F12，建立分頁',
+      text: 'manifest 宣告了 devtools_page，所以每次打開 F12，Chrome 會載入 devtools.html，它只做一件事：建立「Page Size」分頁。',
+      key: 'devtools page 不是畫面本身，只是入口；真正的畫面在 panel.html。',
+      code: "chrome.devtools.panels.create('Page Size', '', 'panel.html');",
+      file: 'devtools.js',
+      msgs: [{ from: 0, to: 0, label: 'panels.create → 載入 panel.html' }],
+    },
+    {
+      title: '② 分頁訂閱狀態（長連線 Port）',
+      text: 'panel.js 用 chrome.runtime.connect 跟背景開一條長連線，告訴背景「我要看這個 tabId」。背景從 chrome.storage.session 讀出上次的狀態，馬上推回來。',
+      key: '持續推送用 Port；一次性指令用 sendMessage。',
+      code: "const port = chrome.runtime.connect({ name: 'page-size-meter' });\nport.postMessage({ cmd: 'subscribe', tabId });",
+      file: 'panel.js subscribe() / background.js onConnect',
+      msgs: [
+        { from: 0, to: 1, label: "connect + { cmd: 'subscribe' }" },
+        { from: 1, to: 1, label: 'storage.session.get' },
+        { from: 1, to: 0, label: "{ type: 'state' }", back: true },
+      ],
+    },
+    {
+      title: '③ 按下「開始量測」',
+      text: '按鈕事件在 panel.js 裡用 addEventListener 綁定（MV3 禁止 inline onclick），送一次性訊息給背景。',
+      key: '背景的 onMessage 若要非同步回覆，listener 必須 return true。',
+      code: "$('start').addEventListener('click', () =>\n  chrome.runtime.sendMessage({ cmd: 'start', tabId }));",
+      file: 'panel.js init()',
+      msgs: [{ from: 0, to: 1, label: "sendMessage({ cmd: 'start' })" }],
+    },
+    {
+      title: '④ 背景接管分頁',
+      text: '背景用 chrome.debugger.attach 接上分頁，再透過 CDP 開啟網路監聽、停用快取、建立 binding、登記「新頁面先執行的腳本」，最後重新整理頁面。',
+      key: '此時頁面上方會出現「正在偵錯此瀏覽器」黃條，這是 Chrome 的規定。',
+      warn: true,
+      code: "await chrome.debugger.attach({ tabId }, '1.3');\nawait send(tabId, 'Network.enable');\nawait send(tabId, 'Runtime.addBinding', { name: BINDING });\nawait send(tabId, 'Page.addScriptToEvaluateOnNewDocument', { source: HOOK_SCRIPT });\nawait send(tabId, 'Page.reload', { ignoreCache: true });",
+      file: 'background.js start()',
+      msgs: [
+        { from: 1, to: 2, label: 'attach / Network.enable' },
+        { from: 1, to: 2, label: 'addBinding / addScriptToEvaluate…' },
+        { from: 2, to: 3, label: 'Page.reload' },
+      ],
+    },
+    {
+      title: '⑤ 注入腳本搶先執行',
+      text: '頁面重新載入時，HOOK_SCRIPT 在任何頁面腳本之前執行：掛上 load 事件監聽，並提供 window.markLoaded() 讓網頁自訂「載入完成」的時間點。',
+      key: 'content script 不保證比頁面腳本早，這就是改用 addScriptToEvaluateOnNewDocument 的原因。',
+      code: "if (window !== window.top) return;\nwindow.markLoaded = () => notify('marked');\nwindow.addEventListener('load', () => notify('load'));",
+      file: 'background.js HOOK_SCRIPT',
+      msgs: [{ from: 3, to: 3, label: 'HOOK_SCRIPT 掛上 load / markLoaded' }],
+    },
+    {
+      title: '⑥ 下載資源 → 事件 → 推送畫面',
+      text: '網頁每下載一個檔案，CDP 就送出 Network 事件。背景累加傳輸量，存進 storage，並透過 Port 推給畫面更新。',
+      key: 'loadingFinished 的 encodedDataLength 是實際傳輸量（壓縮後、含 header），以它為準。',
+      code: "chrome.debugger.onEvent.addListener((source, method, p) => {\n  if (method === 'Network.loadingFinished') r.bytes = p.encodedDataLength;\n});",
+      file: 'background.js chrome.debugger.onEvent',
+      msgs: [
+        { from: 3, to: 2, label: '下載 html / js / png…' },
+        { from: 2, to: 1, label: 'Network.dataReceived / loadingFinished', back: true },
+        { from: 1, to: 0, label: 'port.postMessage(state)', back: true },
+      ],
+    },
+    {
+      title: '⑦ 網頁發出「載入完成」訊號',
+      text: 'load 事件觸發（或網頁呼叫 markLoaded()），注入的腳本呼叫 binding，CDP 轉成 Runtime.bindingCalled 事件，背景拍下「載入完成」快照。',
+      key: '不用 console.log 字串當訊號：很多專案的正式 build 會移除 console.log。',
+      code: "case 'Runtime.bindingCalled':\n  if (p.name !== BINDING) return;\n  s.loaded = { ...totals(s), signal: p.payload };",
+      file: 'background.js chrome.debugger.onEvent',
+      msgs: [
+        { from: 3, to: 2, label: "__pageSizeMeter('load')" },
+        { from: 2, to: 1, label: 'Runtime.bindingCalled', back: true },
+        { from: 1, to: 1, label: '拍「載入完成」快照' },
+      ],
+    },
+    {
+      title: '⑧ 網路靜止 → 結束',
+      text: '載入完成之後網路靜止 5 秒，背景判定全部載完：拍最終快照，推給畫面，並 detach debugger（黃條消失）。',
+      key: '用完一定要 detach；使用者按黃條「取消」時，要在 onDetach 收尾。',
+      code: "s.final = { ...totals(s), timeMs: s.lastActivity - s.startedAt };\nawait save(s);  // 存 storage + 推給畫面\nawait chrome.debugger.detach({ tabId: s.tabId });",
+      file: 'background.js tick() / finish()',
+      msgs: [
+        { from: 1, to: 1, label: 'tick()：靜止 5 秒 → finish()' },
+        { from: 1, to: 0, label: '最終結果', back: true },
+        { from: 1, to: 2, label: 'debugger.detach' },
+      ],
+    },
+  ],
+  recycle: [
+    {
+      title: '① 畫面已訂閱，一切正常',
+      text: '分頁和背景之間有一條 Port 長連線，量測結果也已經存在 chrome.storage.session。',
+      key: 'MV3 的背景是 service worker：閒置約 30 秒就會被 Chrome 關掉。',
+      code: "port.postMessage({ cmd: 'subscribe', tabId });",
+      file: 'panel.js subscribe()',
+      msgs: [
+        { from: 0, to: 1, label: 'connect + subscribe' },
+        { from: 1, to: 0, label: 'state', back: true },
+      ],
+    },
+    {
+      title: '② 背景程式被回收',
+      text: '一段時間沒有事件，Chrome 關掉 service worker。記憶體裡的變數（sessions、ports）全部消失，Port 也跟著斷線。',
+      key: '背景的全域變數只能當快取，重要狀態要寫進 storage。',
+      warn: true,
+      code: "// 全域變數消失\nconst sessions = new Map(); // ← 清空\nconst ports = new Map();    // ← 清空",
+      file: 'background.js',
+      msgs: [
+        { from: 1, to: 1, label: '✕ service worker 停止' },
+        { from: 1, to: 0, label: 'port.onDisconnect', back: true, broken: true },
+      ],
+    },
+    {
+      title: '③ 畫面自動重連',
+      text: 'panel.js 在 onDisconnect 裡 500ms 後重新 connect。這個連線請求會把 service worker 喚醒。',
+      key: '事件監聽器要寫在檔案最外層同步註冊，worker 重啟時才接得到這個連線。',
+      code: "port.onDisconnect.addListener(() => setTimeout(subscribe, 500));",
+      file: 'panel.js subscribe()',
+      msgs: [
+        { from: 0, to: 0, label: '等待 500ms' },
+        { from: 0, to: 1, label: 'connect（喚醒 worker）' },
+      ],
+    },
+    {
+      title: '④ 從 storage 恢復狀態',
+      text: '背景重新啟動，記憶體是空的，但 chrome.storage.session 裡還有上次的結果，讀出來推回畫面，使用者完全感覺不到中斷。',
+      key: 'storage.session 存在記憶體、瀏覽器關掉才清空；要永久保存用 storage.local。',
+      code: "const data = await chrome.storage.session.get(storageKey(tabId));\nport.postMessage({ type: 'state', state: data[storageKey(tabId)] || null });",
+      file: 'background.js onConnect',
+      msgs: [
+        { from: 1, to: 1, label: 'storage.session.get' },
+        { from: 1, to: 0, label: "{ type: 'state' }", back: true },
+      ],
+    },
+  ],
+};
+
+const W = 760, TOP = 64, ROW = 40, LANE_X = [95, 285, 475, 665];
+const svg = document.getElementById('svg');
+const info = document.getElementById('info');
+let mode = 'normal';
+let step = 0;
+
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+function render() {
+  const steps = SCENARIOS[mode];
+  const rows = steps.reduce((n, s) => n + s.msgs.length, 0);
+  const H = TOP + rows * ROW + 30;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  let out = `<defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
+    <marker id="arr-dim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--dim)"/></marker>
+  </defs>`;
+
+  LANES.forEach((l, i) => {
+    const x = LANE_X[i];
+    out += `<line x1="${x}" y1="${TOP - 8}" x2="${x}" y2="${H - 10}" stroke="${l.color}" stroke-width="2" stroke-dasharray="4 5" opacity=".55"/>`;
+    out += `<rect x="${x - 80}" y="6" width="160" height="44" rx="8" fill="var(--bg)" stroke="${l.color}" stroke-width="2"/>`;
+    out += `<text x="${x}" y="25" text-anchor="middle" font-weight="600" fill="${l.color}" class="msg-label" style="font-size:13px">${l.name}</text>`;
+    out += `<text x="${x}" y="42" text-anchor="middle" fill="var(--muted)" class="msg-label">${l.sub}</text>`;
+  });
+
+  let y = TOP + 14;
+  steps.forEach((s, si) => {
+    s.msgs.forEach((m) => {
+      if (si > step) { y += ROW; return; }
+      const active = si === step;
+      const color = active ? 'var(--accent)' : 'var(--dim)';
+      const textColor = active ? 'var(--text)' : 'var(--muted)';
+      const marker = active ? 'url(#arr)' : 'url(#arr-dim)';
+      const width = active ? 2.2 : 1.4;
+      const dash = m.broken ? 'stroke-dasharray="6 5"' : (m.back ? 'stroke-dasharray="2 0"' : '');
+      if (m.from === m.to) {
+        const x = LANE_X[m.from];
+        out += `<path d="M${x},${y - 8} h34 v16 h-30" fill="none" stroke="${color}" stroke-width="${width}" marker-end="${marker}"/>`;
+        out += `<text x="${x + 42}" y="${y + 4}" fill="${textColor}" class="msg-label"${active ? ' font-weight="600"' : ''}>${esc(m.label)}</text>`;
+      } else {
+        const x1 = LANE_X[m.from], x2 = LANE_X[m.to];
+        const dir = x2 > x1 ? 1 : -1;
+        out += `<line x1="${x1 + dir * 4}" y1="${y}" x2="${x2 - dir * 4}" y2="${y}" stroke="${color}" stroke-width="${width}" ${dash} marker-end="${marker}"/>`;
+        const mid = (x1 + x2) / 2;
+        out += `<text x="${mid}" y="${y - 7}" text-anchor="middle" fill="${textColor}" class="msg-label"${active ? ' font-weight="600"' : ''}>${esc(m.label)}</text>`;
+      }
+      y += ROW;
+    });
+  });
+  svg.innerHTML = out;
+
+  const s = steps[step];
+  info.innerHTML = `
+    <h2>${esc(s.title)}</h2>
+    <p>${esc(s.text)}</p>
+    <div class="key${s.warn ? ' warn' : ''}">${esc(s.key)}</div>
+    <pre>${esc(s.code)}</pre>
+    <div class="file">📄 ${esc(s.file)}</div>`;
+
+  document.getElementById('count').textContent = `${step + 1} / ${steps.length}`;
+  document.getElementById('prev').disabled = step === 0;
+  document.getElementById('next').disabled = step === steps.length - 1;
+}
+
+function go(d) {
+  const n = SCENARIOS[mode].length;
+  step = Math.max(0, Math.min(n - 1, step + d));
+  render();
+}
+
+document.getElementById('prev').addEventListener('click', () => go(-1));
+document.getElementById('next').addEventListener('click', () => go(1));
+document.getElementById('reset').addEventListener('click', () => { step = 0; render(); });
+document.querySelectorAll('.mode button').forEach((b) => {
+  b.addEventListener('click', () => {
+    mode = b.dataset.mode;
+    step = 0;
+    document.querySelectorAll('.mode button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    render();
+  });
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') go(1);
+  if (e.key === 'ArrowLeft') go(-1);
+});
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Page Size Meter",
+  "version": "1.0.0",
+  "minimum_chrome_version": "116",
+  "description": "教學範例：在 DevTools 量測網頁載入完成時與全部載完時，總共下載了多少。",
+  "permissions": ["debugger", "tabs", "storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "devtools_page": "devtools.html"
+}
