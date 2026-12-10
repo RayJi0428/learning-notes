@@ -9,7 +9,7 @@
 | 日期 | 主題 | 標籤 | 互動頁 |
 |---|---|---|---|
 | 2026-12-04 | [每日科技摘要 Bot（RSS + Claude + Telegram + GitHub Actions）](2026/daily-tech-digest/notes.md) | rss, claude-api, telegram-bot, github-actions | [interactive](2026/daily-tech-digest/interactive.html) |
-| 2026-12-04 | [Chrome 插件製作流程（MV3，以 Page Size Meter 範例說明）](2026/chrome-extension-mv3/notes.md) | chrome-extension, devtools, cdp | [interactive](2026/chrome-extension-mv3/interactive.html) |
+| 2026-12-04 | [Chrome 插件（MV3）：以 Page Size Meter 理解架構](2026/chrome-extension-mv3/notes.md) | chrome-extension, devtools, cdp | [interactive](2026/chrome-extension-mv3/interactive.html) |
 
 新增主題時，在表格**最上面**加一列（新的在上）。
 
@@ -24,8 +24,10 @@ learning-notes/
 │       ├── interactive.html   # 視覺化或互動說明頁（選用）
 │       ├── example/           # 可執行的範例程式（選用）
 │       └── assets/            # 該主題用到的圖片或附檔（選用）
+├── CLAUDE.md                  # 給 Claude 的指示（不發佈到網站）
 └── _templates/
-    └── note-template.md       # 產出筆記時的固定骨架
+    ├── notes-guideline.md     # 筆記撰寫規範：讀者背景、知識分級、8 段結構
+    └── note-template.md       # 依規範排好的筆記骨架
 ```
 
 ## 命名規範
@@ -37,8 +39,8 @@ learning-notes/
 
 ## 整理規範
 
-1. **每份 notes.md 都照 `_templates/note-template.md` 的骨架寫**，至少要有：主題、日期、核心結論、參考方向。
-2. **核心結論放最前面**：3～5 點，看完這段就知道重點，細節放後面。
+1. **內容照 [`_templates/notes-guideline.md`](_templates/notes-guideline.md) 的規範寫**，用 `_templates/note-template.md` 當骨架。目的是知識內化，不是文件完整度。
+2. **五分鐘快速複習放最前面**：隔很久回來，只看這段就能恢復理解。知識標上 L1／L2／L3，L3 集中到查詢附錄。
 3. **只有需要圖解或互動演示時才做 `interactive.html`**，例如流程、架構、會隨操作變化的概念。純文字講得清楚的就不做，避免 repo 膨脹。
 4. **interactive.html 要單檔可開**：CSS／JS 寫在同一個檔案，不引用外部 CDN，直接用瀏覽器打開就能看。
 5. **圖片放 `assets/`**，筆記用相對路徑引用；大檔（影片、大型 PDF）只放連結，不進 repo。

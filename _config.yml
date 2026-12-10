@@ -7,6 +7,9 @@ description: 個人學習筆記
 lang: zh-Hant
 theme: jekyll-theme-primer
 
+exclude:
+  - CLAUDE.md
+
 markdown: kramdown
 kramdown:
   input: GFM
