@@ -8,6 +8,7 @@
 
 | 日期 | 主題 | 標籤 | 互動頁 |
 |---|---|---|---|
+| 2026-12-10 | [資深工程師的 AI 開發實務：判斷力、Harness 與工作方法](2026/ai-assisted-engineering/notes.md) | ai-coding, claude-code, context-engineering, spec-driven-development, harness | [interactive](2026/ai-assisted-engineering/interactive.html) |
 | 2026-12-04 | [每日科技摘要 Bot（RSS + Claude + Telegram + GitHub Actions）](2026/daily-tech-digest/notes.md) | rss, claude-api, telegram-bot, github-actions | [interactive](2026/daily-tech-digest/interactive.html) |
 | 2026-12-04 | [Chrome 插件（MV3）：以 Page Size Meter 理解架構](2026/chrome-extension-mv3/notes.md) | chrome-extension, devtools, cdp | [interactive](2026/chrome-extension-mv3/interactive.html) |
 

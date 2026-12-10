@@ -1,0 +1,54 @@
+# {專案名稱}
+
+<!--
+  CLAUDE.md 範本。複製到專案根目錄，改名成 CLAUDE.md。
+  原則：只寫「agent 從程式碼看不出來、但每次都需要知道」的事。
+  每一行都問自己：刪掉這行，Claude 會不會犯錯？不會就刪。
+  寫太長，重要的規則會被稀釋。
+-->
+
+## 這個專案是什麼
+
+{一兩句話：做什麼、給誰用。}
+
+## 指令
+
+- 安裝：`npm install`
+- 開發：`npm run dev`
+- 測試（全部）：`npm test`
+- 測試（單一檔案）：`npx vitest run path/to/file.test.ts`
+- 型別檢查：`npm run typecheck`
+- Lint：`npm run lint`
+
+**改完程式碼一定要跑 typecheck 和相關測試，通過才算完成。**
+
+## 架構重點
+
+<!-- 只寫看程式碼不容易發現的事：為什麼這樣分層、資料從哪裡進來、哪些模組不能互相依賴。 -->
+
+- `src/core/` 不可以 import `src/ui/`（core 要能在 Node 單獨跑）
+-
+
+## 慣例
+
+<!-- 只寫和語言或框架預設「不一樣」的地方。 -->
+
+- 錯誤處理用 Result 型別，不丟 exception（見 `src/core/result.ts`）
+-
+
+## 不要做的事
+
+- 不要修改或刪除既有測試來讓測試通過。測試失敗時先回報原因。
+- 不要新增依賴套件，除非先問過。
+- 不要動 `src/generated/`（由腳本產生）。
+
+## 更多文件
+
+<!--
+  兩種寫法：
+  - `@docs/xxx.md`：import，啟動時就整份載入 context。只用在每次都需要的內容。
+  - 只寫路徑（不加 @）：Claude 需要時才會自己去讀，不佔常駐 context。
+-->
+
+- 每次都要遵守的程式風格：@docs/code-style.md
+- 部署流程（需要時再讀）：`docs/deploy.md`

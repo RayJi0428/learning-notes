@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 開發：任務選擇器與分水嶺自我檢查</title>
+<style>
+  :root {
+    --bg: #ffffff; --text: #1f2328; --muted: #656d76; --line: #d0d7de; --card: #f6f8fa;
+    --accent: #1f6feb; --ok: #1a7f37; --warn: #bc4c00; --pick: #8250df; --code-bg: #eef1f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1c1f; --text: #e3e3e3; --muted: #9aa0a6; --line: #3c4043; --card: #26272b;
+      --accent: #7cacf8; --ok: #81c995; --warn: #f9ab00; --pick: #d7aefb; --code-bg: #2d2e31;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 "Segoe UI", "Microsoft JhengHei", sans-serif; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 20px 40px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  h3 { font-size: 14px; margin: 14px 0 4px; color: var(--muted); }
+  .sub { color: var(--muted); margin: 0 0 14px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 14px; }
+  .tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+  button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 880px) { .layout { grid-template-columns: 1fr; } }
+  .q { margin-bottom: 14px; }
+  .q > div:first-child { font-weight: 600; margin-bottom: 4px; }
+  .q .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
+  .big { font-size: 18px; font-weight: 700; color: var(--pick); }
+  .why { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  ul { margin: 4px 0; padding-left: 20px; }
+  li { margin: 2px 0; }
+  .warn { border-left: 3px solid var(--warn); }
+  .warn li::marker { color: var(--warn); }
+  code { font-family: Consolas, "Cascadia Mono", monospace; background: var(--code-bg); padding: 0 4px; border-radius: 4px; font-size: 12.5px; }
+  .ref { color: var(--muted); font-size: 12px; }
+  .check { display: grid; grid-template-columns: 1fr; gap: 6px; }
+  .item { display: grid; grid-template-columns: 110px 1fr 1fr; gap: 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  @media (max-width: 720px) { .item { grid-template-columns: 1fr; } }
+  .item .facet { font-weight: 600; }
+  .item label { display: flex; gap: 6px; align-items: flex-start; cursor: pointer; padding: 4px 6px; border-radius: 6px; border: 1px solid transparent; }
+  .item input { margin-top: 4px; }
+  .item label:has(input:checked) { border-color: var(--accent); }
+  .score { font-size: 22px; font-weight: 700; }
+  .bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; margin: 6px 0; }
+  .bar > div { height: 100%; background: var(--ok); transition: width .2s; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AI 開發：任務選擇器與分水嶺自我檢查</h1>
+  <p class="sub">搭配 notes.md。選擇器依任務條件推薦流派、模型和功能；自我檢查對照第 2.3 節的分水嶺總表。模型資訊查證於 2026-12。</p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="picker">任務選擇器</button>
+    <button role="tab" aria-selected="false" data-tab="check">分水嶺自我檢查</button>
+  </div>
+
+  <section id="picker">
+    <div class="layout">
+      <div id="questions"></div>
+      <div id="result"></div>
+    </div>
+  </section>
+
+  <section id="check" hidden>
+    <p class="sub">每一列選一個比較接近你目前做法的選項。選完看你在哪些面向還停留在初階用法。</p>
+    <div class="card">
+      <div>資深用法：<span class="score" id="score">0 / 12</span></div>
+      <div class="bar"><div id="scorebar" style="width:0%"></div></div>
+      <div id="todo" class="why"></div>
+    </div>
+    <div class="check" id="checklist"></div>
+  </section>
+</div>
+
+<script>
+// ---------- 任務選擇器 ----------
+const QUESTIONS = [
+  { key: 'size', label: '任務規模', opts: [
+    ['tiny', '一兩行，我知道怎麼改'], ['feature', '單一功能或 bug'], ['wide', '跨很多檔案'], ['many', '很多互相獨立的子任務'] ] },
+  { key: 'clarity', label: '需求清楚嗎？', opts: [['clear', '清楚'], ['vague', '還有模糊的地方']] },
+  { key: 'life', label: '之後要維護嗎？', opts: [['keep', '要長期維護'], ['throw', '用完就丟']] },
+  { key: 'io', label: '輸入輸出明確、容易寫測試嗎？', opts: [['yes', '是（資料轉換、計算）'], ['no', '不太容易（UI、整合）']] },
+  { key: 'verify', label: '專案能自動驗證嗎？', opts: [['fast', '有測試、跑得快'], ['some', '部分有'], ['none', '幾乎沒有']] },
+  { key: 'risk', label: '出錯的代價', opts: [['low', '低，容易回復'], ['high', '高（金流、正式資料、安全、權限）']] },
+  { key: 'familiar', label: '你對這段程式碼', opts: [['know', '很熟'], ['new', '不熟']] },
+  { key: 'hard', label: '問題難度', opts: [['normal', '一般'], ['hard', '很難（架構、難纏的 bug）']] },
+];
+const state = { size: 'feature', clarity: 'clear', life: 'keep', io: 'no', verify: 'some', risk: 'low', familiar: 'new', hard: 'normal' };
+
+function renderQuestions() {
+  document.getElementById('questions').innerHTML = QUESTIONS.map((q) => `
+    <div class="q"><div>${q.label}</div><div class="opts" role="group" aria-label="${q.label}">
+      ${q.opts.map(([v, t]) => `<button data-k="${q.key}" data-v="${v}" aria-pressed="${state[q.key] === v}">${t}</button>`).join('')}
+    </div></div>`).join('');
+}
+
+function recommend(s) {
+  let flow, flowWhy, ref;
+  if (s.size === 'tiny' && s.familiar === 'know') {
+    flow = '自己改，或直接說要改什麼'; flowWhy = '描述給 AI 加上 review 的時間，可能比自己改還久。'; ref = '3.3';
+  } else if (s.life === 'throw' && s.risk === 'low') {
+    flow = 'Vibe coding'; flowWhy = '用完就丟、風險低，只看結果對不對即可。'; ref = '3.5';
+  } else if (s.size === 'many') {
+    flow = 'Multi-agent／平行處理'; flowWhy = '子任務互相獨立，可以分給多個 agent 各自在 worktree 進行。前提是單一 agent 已經用得順。'; ref = '3.5';
+  } else if (s.size === 'wide' || s.clarity === 'vague') {
+    flow = 'Spec-Driven Development'; flowWhy = s.clarity === 'vague'
+      ? '需求還模糊，先寫 spec 會把模糊處逼出來，避免 AI 很有自信地實作錯的東西。'
+      : '範圍大、時間長，spec 存成檔案，不怕對話被壓縮，也能交給新對話或其他 agent。'; ref = '3.5';
+  } else if (s.io === 'yes') {
+    flow = 'TDD with AI'; flowWhy = '輸入輸出明確，先寫測試並 commit，測試就是最精確的 spec 和 feedback loop。'; ref = '3.5';
+  } else {
+    flow = 'Explore → Plan → Code → Verify'; flowWhy = '日常功能和 bug 的預設做法：先讀、再規劃、確認後實作、最後驗證。'; ref = '3.5';
+  }
+
+  let model, modelWhy;
+  if (s.hard === 'hard') {
+    model = 'Opus 5.5 + effort high／xhigh → 還不行再換 Fable 5.2';
+    modelWhy = '先加 effort，仍不夠再升級模型。也可以只在這一輪的 prompt 寫 ultrathink。';
+  } else if (s.size === 'tiny' || (s.life === 'throw' && s.risk === 'low')) {
+    model = 'Sonnet 5.5（或維持預設）';
+    modelWhy = '範圍明確的小任務，用快的模型來回比較順。';
+  } else if (s.size === 'many') {
+    model = '主 agent 用 Opus 5.5；簡單的搜尋類 subagent 用 Haiku 5.5';
+    modelWhy = '規劃和彙整需要能力，大量簡單工作用小模型省成本。';
+  } else {
+    model = 'Opus 5.5（Claude Code 預設）+ 預設 effort';
+    modelWhy = '先用預設，遇到處理不好的再升級。失敗時先懷疑 context，再懷疑模型。';
+  }
+
+  const feats = [];
+  const flowFeats = {
+    'Vibe coding': ['直接描述你要的結果', '<code>/rewind</code>：改壞了就退回'],
+    'Multi-agent／平行處理': ['<code>claude -w 名稱</code>：每個任務一個 worktree', 'Subagents：調查類工作只回報結論', 'Workflows：大規模分工（很耗 token）'],
+    'Spec-Driven Development': ['<code>write-spec</code> skill（見 example/）', 'Plan mode：spec 確認前不准改', '新對話只給 spec 實作，驗證 spec 夠完整'],
+    'TDD with AI': ['先 commit 測試，再讓它實作', 'PreToolUse hook 擋下對測試檔的修改', '<code>Stop</code> hook：測試沒過不准結束'],
+    'Explore → Plan → Code → Verify': ['Plan mode（Shift+Tab）', '主動指出相關檔案', '在 CLAUDE.md 寫好測試和型別檢查的指令'],
+  };
+  (flowFeats[flow] || []).forEach((f) => feats.push(f));
+  feats.push('換任務先 <code>/clear</code>');
+  if (s.familiar === 'new') feats.push('先派 subagent 摸清楚相關程式碼，只回報結論');
+  if (s.risk === 'high') feats.push('<code>/security-review</code>，或開新對話做獨立 review');
+  else if (s.life === 'keep' && s.size !== 'tiny') feats.push('<code>/code-review</code>：合併前 review diff');
+
+  const warns = [];
+  if (s.verify === 'none' && s.life === 'keep') warns.push('專案幾乎無法自動驗證：AI 寫錯了自己也不知道。先花時間建立最小的 feedback loop（一個能跑的測試、dry-run 模式），回報會比任何 prompt 技巧都高。（3.8）');
+  if (s.verify === 'some' && s.life === 'keep') warns.push('驗證只有一部分：明確告訴它「完成」的定義和要跑的指令，沒涵蓋的部分要自己驗。（3.10）');
+  if (s.risk === 'high') warns.push('高風險：權限維持逐一詢問，不要用 auto／bypass 模式；每個檔案的 diff 都要自己看；正式環境的操作不要交給 agent。（3.12）');
+  if (s.risk === 'high' && s.life === 'throw') warns.push('「用完就丟」但風險高（例如一次性的資料修正腳本）：腳本可以 vibe，但執行前一定要自己讀懂，先在副本上跑。');
+  if (s.familiar === 'know' && s.size !== 'tiny' && s.hard === 'normal') warns.push('你很熟的地方，AI 的幫助最小，小心生產力錯覺：實際花的時間可能比你感覺的多。（3.3）');
+  if (s.io === 'yes' && flow !== 'TDD with AI') warns.push('輸入輸出明確：就算主流程不是 TDD，也可以先寫測試當驗收條件。');
+  if (s.familiar === 'new' && s.life === 'keep') warns.push('不熟的程式碼要長期維護：小心理解債。AI 寫完，關鍵部分自己讀懂再合併。（3.3）');
+
+  return { flow, flowWhy, ref, model, modelWhy, feats, warns };
+}
+
+function renderResult() {
+  const r = recommend(state);
+  document.getElementById('result').innerHTML = `
+    <div class="card"><h2>建議流派</h2><div class="big">${r.flow}</div><div class="why">${r.flowWhy}</div><div class="ref">見 notes.md ${r.ref}</div></div>
+    <div class="card"><h2>模型與 effort</h2><div><b>${r.model}</b></div><div class="why">${r.modelWhy}</div><div class="ref">見 notes.md 3.6</div></div>
+    <div class="card"><h2>用得上的功能</h2><ul>${r.feats.map((f) => `<li>${f}</li>`).join('')}</ul><div class="ref">見 notes.md 3.9</div></div>
+    ${r.warns.length ? `<div class="card warn"><h2>注意</h2><ul>${r.warns.map((w) => `<li>${w}</li>`).join('')}</ul></div>` : ''}`;
+}
+
+document.getElementById('questions').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-k]');
+  if (!b) return;
+  state[b.dataset.k] = b.dataset.v;
+  renderQuestions();
+  renderResult();
+});
+
+// ---------- 分水嶺自我檢查 ----------
+const FACETS = [
+  ['心智模型', '很聰明的搜尋引擎／聊天對象', '沒有記憶、有自信、會走捷徑的新同事', '3.1'],
+  ['出錯時', '重新問、換句話問', '診斷是 context、指令還是驗證機制的問題', '3.4'],
+  ['對話管理', '一個對話用到底', '一個任務一個對話，探索丟給 subagent', '3.4'],
+  ['任務大小', '一次丟一個大需求', '拆成可以單獨驗證的小步驟', '3.5'],
+  ['信任程度', '看起來對就接受', '照失敗模式清單 review diff，自己跑驗證', '3.2'],
+  ['規則傳達', '每次在 prompt 裡重複', 'CLAUDE.md 放常駐規則，hook 強制關鍵規則', '3.7'],
+  ['投資方向', '學 prompt 技巧', '讓 codebase 可以被快速驗證', '3.8'],
+  ['模型選擇', '永遠用預設或永遠用最強的', '依難度、速度、成本切換', '3.6'],
+  ['判斷改善', '感覺這次比較好', '用固定案例做 eval', '3.11'],
+  ['安全', '權限全開，方便就好', '用 lethal trifecta 評估權限和 MCP', '3.12'],
+  ['自己的成長', '讓 AI 寫完就走', '知道哪些必須自己懂，避免理解債', '3.3'],
+  ['團隊', '各用各的', '共用 CLAUDE.md、skills、hooks，進版控', '3.14'],
+];
+const answers = {};
+
+document.getElementById('checklist').innerHTML = FACETS.map(([facet, junior, senior], i) => `
+  <div class="item">
+    <div class="facet">${facet}</div>
+    <label><input type="radio" name="f${i}" value="j"> ${junior}</label>
+    <label><input type="radio" name="f${i}" value="s"> ${senior}</label>
+  </div>`).join('');
+
+document.getElementById('checklist').addEventListener('change', (e) => {
+  const i = Number(e.target.name.slice(1));
+  answers[i] = e.target.value;
+  const seniorCount = Object.values(answers).filter((v) => v === 's').length;
+  document.getElementById('score').textContent = `${seniorCount} / ${FACETS.length}`;
+  document.getElementById('scorebar').style.width = `${(seniorCount / FACETS.length) * 100}%`;
+  const todo = FACETS.filter((_, idx) => answers[idx] === 'j').map(([f, , , ref]) => `${f}（${ref}）`);
+  document.getElementById('todo').textContent = todo.length ? `優先補強：${todo.join('、')}` : '';
+});
+
+// ---------- 分頁 ----------
+document.querySelector('.tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-tab]');
+  if (!b) return;
+  document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+  document.getElementById('picker').hidden = b.dataset.tab !== 'picker';
+  document.getElementById('check').hidden = b.dataset.tab !== 'check';
+});
+
+renderQuestions();
+renderResult();
+</script>
+</body>
+</html>
