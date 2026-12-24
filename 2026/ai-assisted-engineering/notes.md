@@ -4,7 +4,7 @@
 |---|---|
 | 主題 | 用 AI 寫軟體時，資深和初階用法的分水嶺：怎麼判斷 AI 的產出、怎麼改造環境讓 AI 變強、怎麼依任務選流派／模型／功能、怎麼控管風險 |
 | 日期 | 2026-12-10 |
-| 更新 | - |
+| 更新 | 2026-12-24：3.5 補多 agent 怎麼切；修正使用 subagent 的理由 |
 | 標籤 | ai-coding, claude-code, context-engineering, spec-driven-development, harness, evals, llm-security |
 | 來源／情境 | 用 Claude Code 寫這個筆記 repo 和 [daily-tech-digest](../daily-tech-digest/notes.md) 的經驗；設定範例在 [example/](example/) |
 | 互動頁 | [interactive.html](interactive.html)：任務 → 流派／模型／功能 選擇器 |
@@ -15,6 +15,8 @@
 - 【查證 2026-12】：模型和工具功能變動很快，標這個的內容是 2026 年 12 月對照官方文件確認的，過半年請重新確認
 
 **這篇不講的**：怎麼「開發 AI 產品」（RAG、agent 架構設計、自己寫 MCP server），那是另一條線，之後另寫一篇。這篇只講「用 AI 來開發軟體」。
+
+**想看一個需求從頭到尾的做法**：[和 AI 合作完成一個需求：以「送出訂單」走完規格到除錯](../ai-feature-walkthrough/notes.md)。
 
 ## 建議學習順序
 
@@ -225,7 +227,7 @@ AI 寫的程式碼如果你沒真的讀懂就合併，就像技術債：當下�
 |---|---|---|
 | **一個任務一個對話** | 換任務就清空或開新對話 | 上一個任務的雜訊干擾這一個 |
 | **主動指出相關檔案** | 「看 `src/auth/` 和 `tests/auth.test.ts`」 | 省掉它亂找的 token，也避免它找錯 |
-| **用 subagent 隔離探索** | 「派一個 subagent 去查所有用到 X 的地方，只回報結論」 | 探索過程讀的幾十個檔案不會塞進主對話 |
+| **用 subagent 隔離探索** | 「派一個 subagent 去查所有用到 X 的地方，只回報結論」 | 隔離探索的雜訊，也能平行查。官方已把「用 subagent 保護 context」列為可以停止的舊建議，因為 context 用完的情況已經少見（[最佳實踐](https://code.claude.com/docs/en/best-practices)）【查證 2026-12】 |
 | **常駐知識放 CLAUDE.md** | 指令、架構約束、慣例 | 每次都要重講的東西 |
 | **按需知識用 skill 或路徑引用** | 特定流程寫成 skill；大型文件只寫路徑 | 不常用的東西不佔常駐空間 |
 | **適時 compact** | context 快滿時壓縮成摘要繼續 | 長任務不用中斷，但會遺失細節。重要的狀態寫進檔案（例如 spec、TODO 清單），比依賴摘要可靠 |
@@ -276,6 +278,26 @@ AI 寫的程式碼如果你沒真的讀懂就合併，就像技術債：當下�
 - **是什麼**：多個 agent 同時工作。可以是平行做不同的任務（例如各自在不同的 git worktree），也可以是分工：一個寫、一個 review；或者一個主 agent 派出多個 subagent 調查再彙整。
 - **適合**：可以拆成互相獨立的大量工作、需要「第二意見」的 review、大範圍的調查。
 - **陷阱**：成本倍增；結果彙整和衝突處理需要人力；任務拆得不夠獨立時，彼此會打架。**先把單一 agent 用好再考慮這個**。
+
+#### 多 agent 怎麼切：依上下文，不依角色
+
+【查證 2026-12】主要依據是 Anthropic 的[多 agent 使用時機](https://claude.com/blog/building-multi-agent-systems-when-and-how-to-use-them)。
+
+- **三種情況才值得**：不同工作的上下文會互相污染、可以平行、需要專門化。其他情況，協調的成本通常高過好處。
+- **成本**：完成同等任務，大約用 3～10 倍 token。這是 Anthropic 自己的測試，和單一 agent 比，沒有公布細節。
+- **不要規劃、開發、測試各一個 agent**：三者要知道的事幾乎一樣，交接成本常高過好處。寫功能的 agent 也寫它的測試。
+- **審查適合分開**：審查只需要規格和成品，不需要實作過程的脈絡。
+- **審查 agent 的兩個風險**：太早說通過，或硬找問題。給它明確的通過標準，要求實際執行測試，並限定只報影響正確性的問題（[最佳實踐](https://code.claude.com/docs/en/best-practices)）。
+
+subagent 看不到你的對話（fork 除外，它會帶著整段對話，而且 Claude 可能自己選用；見 [Subagents 文件](https://code.claude.com/docs/en/sub-agents)）【查證 2026-12】，所以交接要寫清楚【推論】：
+
+1. 目標
+2. 已知事實
+3. 已排除的方向
+4. 範圍
+5. 輸出格式
+
+實際的審查 prompt 見[送出訂單案例](../ai-feature-walkthrough/notes.md)的步驟 4。
 
 #### 怎麼選
 
@@ -427,7 +449,7 @@ AI 寫錯不可怕，可怕的是**它不知道自己寫錯**。只要有快速�
 |---|---|---|
 | **MCP** | 讓它能操作外部系統（issue tracker、資料庫、瀏覽器、設計工具） | 需要外部資料時。注意安全（3.12） |
 | **Plugins** | 把 skills、hooks、MCP、subagents 打包分享 | 團隊共用一整套設定，或安裝別人做好的 |
-| **Subagents** | 探索的過程塞爆主對話；需要專門的角色 | 大範圍搜尋、獨立的 review。自訂的放在 `.claude/agents/` |
+| **Subagents** | 隔離探索的雜訊；平行調查；獨立審查 | 大範圍搜尋、獨立的 review。自訂的放在 `.claude/agents/` |
 
 **④ 強制規則：不靠它自覺**
 
@@ -774,6 +796,8 @@ AI 有時候會 import 不存在的套件（3.2）。研究發現這些幻覺名
 - 模型設定：https://code.claude.com/docs/en/model-config
 - 模型總覽：https://platform.claude.com/docs/en/models/overview
 - 價格：https://platform.claude.com/docs/en/about-claude/pricing
+- 多 agent 使用時機：https://claude.com/blog/building-multi-agent-systems-when-and-how-to-use-them
+- 多 agent 研究系統：https://www.anthropic.com/engineering/multi-agent-research-system
 
 ### 延伸閱讀（L3）
 
